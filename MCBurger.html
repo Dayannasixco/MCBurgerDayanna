@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="es" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pedidos McBurger</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="/_sdk/data_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&amp;display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            cream: '#FFF8F0',
+            blush: '#FFD6D6',
+            mint: '#C8E6C9',
+            lavender: '#E1D5F0',
+            peach: '#FFE0B2',
+            sky: '#B3E5FC',
+            rose: '#F8BBD0',
+            lemon: '#FFF9C4',
+            coral: '#FFAB91',
+            sage: '#A5D6A7',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * { font-family: 'Nunito', sans-serif; }
+    .menu-card { transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+    .menu-card:hover { transform: translateY(-6px) scale(1.02); }
+    .cart-item-enter { animation: slideIn 0.3s ease-out; }
+    @keyframes slideIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+    @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+    .float-anim { animation: float 3s ease-in-out infinite; }
+    @keyframes pulse-soft { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+    .pulse-badge { animation: pulse-soft 2s ease-in-out infinite; }
+    .tab-active { background: linear-gradient(135deg, #FFD6D6, #FFE0B2); box-shadow: 0 4px 15px rgba(255,171,145,0.3); }
+    .order-btn { transition: all 0.2s; }
+    .order-btn:active { transform: scale(0.95); }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #E1D5F0; border-radius: 3px; }
+    .toast-show { animation: toastIn 0.4s ease-out; }
+    @keyframes toastIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+    .confirm-overlay { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(40px); } to { opacity: 1; transform: translateY(0); } }
+    .payment-panel { animation: slideUp 0.4s ease-out; }
+    @keyframes shimmer { 0% { opacity: 0.6; } 50% { opacity: 1; } 100% { opacity: 0.6; } }
+    .card-shimmer { animation: shimmer 2s infinite; }
+  </style>
+  <style>body { box-sizing: border-box; }</style>
+ </head>
+ <body class="h-full">
+  <div id="app" class="h-full w-full overflow-auto flex flex-col" style="background: linear-gradient(135deg, #00838F 0%, #0097A7 25%, #00ACC1 50%, #00BCD4 75%, #4DD0E1 100%) !important; background-attachment: fixed;">
+   <!-- Toast -->
+   <div id="toast" class="fixed top-4 right-4 z-50 hidden"></div><!-- Confirm Dialog -->
+   <div id="confirmDialog" class="fixed inset-0 z-50 hidden items-center justify-center" style="background: rgba(0,0,0,0.3);">
+    <div class="bg-white rounded-3xl p-6 mx-4 max-w-sm w-full shadow-2xl text-center">
+     <div class="text-4xl mb-3">
+      🗑️
+     </div>
+     <p id="confirmMsg" class="text-gray-700 font-semibold mb-4"></p>
+     <div class="flex gap-3 justify-center">
+      <button onclick="cancelConfirm()" class="px-5 py-2 rounded-full bg-gray-100 text-gray-600 font-bold hover:bg-gray-200 transition">Cancelar</button> <button onclick="executeConfirm()" class="px-5 py-2 rounded-full bg-coral text-white font-bold hover:opacity-80 transition">Eliminar</button>
+     </div>
+    </div>
+   </div><!-- Header -->
+   <header class="sticky top-0 z-40 backdrop-blur-md bg-white/70 border-b border-white/50 shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+     <div class="flex items-center gap-3">
+      <div class="text-4xl float-anim">
+       🍔
+      </div>
+      <div>
+       <h1 id="headerTitle" class="text-2xl font-black text-gray-800 leading-tight">McBurger</h1>
+       <p id="headerWelcome" class="text-xs font-semibold text-coral">¡Bienvenido! ¿Qué deseas ordenar hoy?</p>
+      </div>
+     </div><button onclick="toggleCart()" class="relative order-btn bg-white rounded-2xl px-4 py-2 shadow-md flex items-center gap-2 hover:shadow-lg"> <span class="text-xl">🛒</span> <span class="font-bold text-gray-700">Carrito</span> <span id="cartBadge" class="absolute -top-2 -right-2 bg-coral text-white text-xs font-black w-6 h-6 rounded-full flex items-center justify-center pulse-badge hidden">0</span> </button>
+    </div>
+   </header>
+   <main class="max-w-6xl mx-auto px-4 py-6 pb-32">
+    <!-- Categories -->
+    <div class="flex gap-2 overflow-x-auto pb-4 mb-6 no-scrollbar">
+     <button onclick="filterCategory('all')" data-cat="all" class="cat-tab tab-active whitespace-nowrap px-5 py-2 rounded-full font-bold text-sm text-gray-700 transition-all">🍽️ Todo</button> <button onclick="filterCategory('burgers')" data-cat="burgers" class="cat-tab whitespace-nowrap px-5 py-2 rounded-full font-bold text-sm text-gray-700 bg-white/60 hover:bg-white/80 transition-all">🍔 Hamburguesas</button> <button onclick="filterCategory('sides')" data-cat="sides" class="cat-tab whitespace-nowrap px-5 py-2 rounded-full font-bold text-sm text-gray-700 bg-white/60 hover:bg-white/80 transition-all">🍟 Acompañamientos</button> <button onclick="filterCategory('drinks')" data-cat="drinks" class="cat-tab whitespace-nowrap px-5 py-2 rounded-full font-bold text-sm text-gray-700 bg-white/60 hover:bg-white/80 transition-all">🥤 Bebidas</button> <button onclick="filterCategory('desserts')" data-cat="desserts" class="cat-tab whitespace-nowrap px-5 py-2 rounded-full font-bold text-sm text-gray-700 bg-white/60 hover:bg-white/80 transition-all">🍦 Postres</button> <button onclick="filterCategory('combos')" data-cat="combos" class="cat-tab whitespace-nowrap px-5 py-2 rounded-full font-bold text-sm text-gray-700 bg-white/60 hover:bg-white/80 transition-all">🎁 Combos</button>
+    </div><!-- Menu Grid -->
+    <div id="menuGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4"></div><!-- Orders Section -->
+    <div id="ordersSection" class="mt-10">
+     <div class="flex items-center gap-3 mb-4">
+      <span class="text-2xl">📋</span>
+      <h2 class="text-xl font-black text-gray-800">Mis Pedidos</h2><span id="orderCount" class="bg-lavender text-gray-700 text-xs font-bold px-3 py-1 rounded-full"></span>
+     </div>
+     <div id="ordersList" class="space-y-3"></div>
+     <div id="emptyOrders" class="text-center py-10">
+      <div class="text-5xl mb-3">
+       🍽️
+      </div>
+      <p class="text-gray-400 font-semibold">No tienes pedidos aún</p>
+      <p class="text-gray-300 text-sm">¡Agrega algo delicioso al carrito!</p>
+     </div>
+    </div>
+   </main><!-- Cart Sidebar -->
+   <div id="cartOverlay" class="fixed inset-0 z-50 hidden">
+    <div class="absolute inset-0 bg-black/30" onclick="toggleCart()"></div>
+    <div id="cartPanel" class="absolute right-0 top-0 h-full w-full max-w-md bg-white shadow-2xl flex flex-col" style="transform: translateX(100%); transition: transform 0.3s ease;">
+     <div class="p-5 border-b border-gray-100 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+       <span class="text-2xl">🛒</span>
+       <h2 class="text-xl font-black text-gray-800">Tu Carrito</h2>
+      </div><button onclick="toggleCart()" class="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center hover:bg-gray-200 transition"> <i data-lucide="x" class="w-4 h-4 text-gray-500"></i> </button>
+     </div>
+     <div id="cartItems" class="flex-1 overflow-auto p-4 space-y-3"></div>
+     <div id="cartEmpty" class="flex-1 flex flex-col items-center justify-center p-6">
+      <div class="text-6xl mb-4">
+       🛒
+      </div>
+      <p class="font-bold text-gray-400">Tu carrito está vacío</p>
+      <p class="text-sm text-gray-300 mt-1">¡Agrega algo rico!</p>
+     </div>
+     <div id="cartFooter" class="p-5 border-t border-gray-100 hidden">
+      <div class="flex justify-between mb-2">
+       <span class="font-semibold text-gray-500">Subtotal</span> <span id="cartSubtotal" class="font-bold text-gray-700">$0</span>
+      </div>
+      <div class="flex justify-between mb-4">
+       <span class="font-black text-lg text-gray-800">Total</span> <span id="cartTotal" class="font-black text-lg text-coral">$0</span>
+      </div><textarea id="cartNotes" class="w-full rounded-2xl border-2 border-gray-100 p-3 text-sm mb-3 resize-none focus:border-peach focus:outline-none" rows="2" placeholder="Notas especiales (sin cebolla, extra salsa...)"></textarea> <button onclick="goToPayment()" id="placeOrderBtn" class="w-full order-btn py-3 rounded-2xl font-black text-white text-lg shadow-lg hover:shadow-xl transition" style="background: linear-gradient(135deg, #FFAB91, #F8BBD0);"> Ir a Pagar 💳 </button>
+     </div>
+    </div>
+   </div><!-- Payment Modal -->
+   <div id="paymentOverlay" class="fixed inset-0 z-50 hidden items-center justify-center" style="background: rgba(0,0,0,0.4);">
+    <div class="payment-panel bg-white rounded-3xl p-6 mx-4 max-w-sm w-full shadow-2xl">
+     <div class="text-center mb-6">
+      <div class="text-5xl mb-3 float-anim">
+       💳
+      </div>
+      <h2 class="text-2xl font-black text-gray-800">Elegir Forma de Pago</h2>
+      <p class="text-gray-400 text-sm mt-1">Selecciona tu método</p>
+     </div>
+     <div class="space-y-3 mb-6"><button onclick="selectPaymentMethod('card')" class="w-full p-4 rounded-2xl border-2 border-gray-200 hover:border-coral hover:bg-coral/5 transition flex items-center gap-3 text-left">
+       <div class="text-3xl">
+        💳
+       </div>
+       <div>
+        <p class="font-bold text-gray-800">Tarjeta Débito/Crédito</p>
+        <p class="text-xs text-gray-400">Visa, Mastercard o Amex</p>
+       </div></button> <button onclick="selectPaymentMethod('wallet')" class="w-full p-4 rounded-2xl border-2 border-gray-200 hover:border-sky hover:bg-sky/5 transition flex items-center gap-3 text-left">
+       <div class="text-3xl">
+        📱
+       </div>
+       <div>
+        <p class="font-bold text-gray-800">Billetera Digital</p>
+        <p class="text-xs text-gray-400">PayPal, Google Pay, Apple Pay</p>
+       </div></button> <button onclick="selectPaymentMethod('cash')" class="w-full p-4 rounded-2xl border-2 border-gray-200 hover:border-mint hover:bg-mint/10 transition flex items-center gap-3 text-left">
+       <div class="text-3xl">
+        💵
+       </div>
+       <div>
+        <p class="font-bold text-gray-800">Efectivo</p>
+        <p class="text-xs text-gray-400">Pago en el momento de entrega</p>
+       </div></button>
+     </div><button onclick="closePaymentModal()" class="w-full py-2 rounded-2xl bg-gray-100 text-gray-600 font-bold hover:bg-gray-200 transition"> Volver al Carrito </button>
+    </div>
+   </div><!-- Payment Form Modal -->
+   <div id="paymentFormOverlay" class="fixed inset-0 z-50 hidden items-center justify-center" style="background: rgba(0,0,0,0.4);">
+    <div class="payment-panel bg-white rounded-3xl p-6 mx-4 max-w-sm w-full shadow-2xl max-h-screen overflow-auto">
+     <div class="flex items-center justify-between mb-4"><button onclick="goToPayment()" class="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center hover:bg-gray-200 transition"> <i data-lucide="arrow-left" class="w-4 h-4 text-gray-500"></i> </button>
+      <h2 id="paymentFormTitle" class="text-xl font-black text-gray-800">Pagar con Tarjeta</h2>
+      <div class="w-8"></div>
+     </div>
+     <div id="cardFormContainer" class="space-y-4 mb-6"></div>
+     <div id="walletFormContainer" class="space-y-4 mb-6"></div>
+     <div id="cashFormContainer" class="space-y-4 mb-6">
+      <div class="bg-mint/20 rounded-2xl p-4 text-center">
+       <p class="text-gray-700 font-semibold">Tu pedido será entregado</p>
+       <p class="text-gray-500 text-sm mt-1">Paga cuando recibas tu orden</p>
+      </div>
+     </div>
+     <div id="paymentTotal" class="bg-gray-50 rounded-2xl p-4 mb-4">
+      <div class="flex justify-between">
+       <span class="text-gray-600 font-semibold">Total a Pagar:</span> <span id="totalPayment" class="font-black text-coral text-lg">$0</span>
+      </div>
+     </div><button id="submitPaymentBtn" onclick="processPayment()" class="w-full order-btn py-3 rounded-2xl font-black text-white text-lg shadow-lg hover:shadow-xl transition" style="background: linear-gradient(135deg, #FFAB91, #F8BBD0);"> Confirmar Pago 🎉 </button>
+    </div>
+   </div><!-- Loading overlay -->
+   <div id="loadingOverlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-white/60 backdrop-blur-sm">
+    <div class="text-center">
+     <div class="text-5xl float-anim">
+      🍔
+     </div>
+     <p class="mt-3 font-bold text-gray-500">Procesando...</p>
+    </div>
+   </div>
+  </div>
+  <script>
+// Card background colors - warm pastels only (no blues, no pinks)
+const CARD_COLORS = [
+  '#FFF9C4', // amarillo limón suave
+  '#FFE0B2', // durazno cálido
+  '#DCEDC8', // verde lima pastel
+  '#F0E6FF', // lavanda suave
+  '#FFE4CC', // naranja pastel
+  '#E8F5E9', // verde menta muy suave
+  '#FFF3E0', // crema cálida
+  '#EDE7F6', // malva pastel
+  '#F9FBE7', // verde amarillento
+  '#FFF8E1', // miel suave
+];
+
+// Menu data - updated colors to warm pastels
+const MENU = [
+  { id: 'big-mac', name: 'Big Mac', emoji: '🍔', price: 89, category: 'burgers', desc: 'Doble carne, lechuga, queso y salsa especial', color: '#FFE0B2' },
+  { id: 'quarter', name: 'Cuarto de Libra', emoji: '🍔', price: 79, category: 'burgers', desc: 'Carne jugosa con queso derretido', color: '#FFF9C4' },
+  { id: 'mcpollo', name: 'McPollo', emoji: '🍗', price: 69, category: 'burgers', desc: 'Pollo crujiente con mayonesa', color: '#DCEDC8' },
+  { id: 'doble-q', name: 'Doble Queso', emoji: '🧀', price: 59, category: 'burgers', desc: 'Doble queso fundido irresistible', color: '#FFF9C4' },
+  { id: 'mcnuggets', name: 'McNuggets x6', emoji: '🍗', price: 55, category: 'sides', desc: '6 nuggets crujientes dorados', color: '#FFE4CC' },
+  { id: 'papas-g', name: 'Papas Grandes', emoji: '🍟', price: 45, category: 'sides', desc: 'Papas fritas crujientes tamaño grande', color: '#FFF9C4' },
+  { id: 'papas-m', name: 'Papas Medianas', emoji: '🍟', price: 35, category: 'sides', desc: 'Papas fritas tamaño mediano', color: '#FFF3E0' },
+  { id: 'ensalada', name: 'Ensalada Fresh', emoji: '🥗', price: 65, category: 'sides', desc: 'Ensalada fresca con aderezo', color: '#E8F5E9' },
+  { id: 'coca', name: 'Coca-Cola', emoji: '🥤', price: 30, category: 'drinks', desc: 'Refresco helado 500ml', color: '#F0E6FF' },
+  { id: 'agua', name: 'Agua Mineral', emoji: '💧', price: 20, category: 'drinks', desc: 'Agua fresca 500ml', color: '#E8F5E9' },
+  { id: 'malteada', name: 'Malteada', emoji: '🥛', price: 49, category: 'drinks', desc: 'Vainilla, chocolate o fresa', color: '#EDE7F6' },
+  { id: 'cafe', name: 'McCafé', emoji: '☕', price: 39, category: 'drinks', desc: 'Café recién preparado', color: '#FFE0B2' },
+  { id: 'helado', name: 'Sundae', emoji: '🍦', price: 35, category: 'desserts', desc: 'Helado con topping a elegir', color: '#F9FBE7' },
+  { id: 'mcflurry', name: 'McFlurry', emoji: '🍨', price: 49, category: 'desserts', desc: 'Helado con trozos de galleta', color: '#EDE7F6' },
+  { id: 'pay', name: 'Pay de Manzana', emoji: '🥧', price: 29, category: 'desserts', desc: 'Pay calientito y crujiente', color: '#FFE4CC' },
+  { id: 'combo1', name: 'Combo Big Mac', emoji: '🎁', price: 139, category: 'combos', desc: 'Big Mac + Papas G + Refresco', color: '#FFF3E0' },
+  { id: 'combo2', name: 'Combo McPollo', emoji: '🎁', price: 119, category: 'combos', desc: 'McPollo + Papas M + Refresco', color: '#DCEDC8' },
+  { id: 'combo3', name: 'Combo Familiar', emoji: '🎁', price: 349, category: 'combos', desc: '4 Hamburguesas + 2 Papas G + 4 Refrescos', color: '#FFF8E1' },
+];
+
+let cart = [];
+let orders = [];
+let currentCategory = 'all';
+let cartOpen = false;
+let currentPaymentMethod = null;
+let confirmCallback = null;
+
+const defaultConfig = {
+  restaurant_name: 'McBurger',
+  welcome_text: '¡Bienvenido! ¿Qué deseas ordenar hoy?',
+  background_color: '#FFF8F0',
+  surface_color: '#FFFFFF',
+  text_color: '#374151',
+  primary_action_color: '#FFAB91',
+  secondary_action_color: '#E1D5F0',
+  font_family: 'Nunito',
+  font_size: 16,
+};
+
+// Element SDK init
+window.elementSdk.init({
+  defaultConfig,
+  onConfigChange: async (config) => {
+    const c = key => config[key] || defaultConfig[key];
+    document.getElementById('headerTitle').textContent = c('restaurant_name');
+    document.getElementById('headerWelcome').textContent = c('welcome_text');
+
+    const bg = c('background_color');
+    document.getElementById('app').style.background = `linear-gradient(135deg, ${bg} 0%, ${c('primary_action_color')}44 50%, ${c('secondary_action_color')}66 100%)`;
+
+    const font = c('font_family');
+    const baseSize = c('font_size');
+    document.body.style.fontFamily = `${font}, Nunito, sans-serif`;
+
+    document.querySelectorAll('h1').forEach(el => el.style.fontSize = `${baseSize * 1.6}px`);
+    document.querySelectorAll('h2').forEach(el => el.style.fontSize = `${baseSize * 1.3}px`);
+    document.querySelectorAll('p, span, button, textarea').forEach(el => {
+      if (!el.closest('#cartBadge')) el.style.fontFamily = `${font}, Nunito, sans-serif`;
+    });
+
+    document.querySelectorAll('.menu-card').forEach(card => {
+      card.style.backgroundColor = c('surface_color');
+    });
+    document.querySelectorAll('.menu-price').forEach(el => el.style.color = c('primary_action_color'));
+    document.querySelectorAll('.add-btn').forEach(btn => {
+      btn.style.background = `linear-gradient(135deg, ${c('primary_action_color')}, ${c('secondary_action_color')})`;
+    });
+    const placeBtn = document.getElementById('placeOrderBtn');
+    if (placeBtn) placeBtn.style.background = `linear-gradient(135deg, ${c('primary_action_color')}, ${c('secondary_action_color')})`;
+  },
+  mapToCapabilities: (config) => {
+    const c = key => config[key] || defaultConfig[key];
+    const mut = key => ({
+      get: () => c(key),
+      set: (v) => { config[key] = v; window.elementSdk.setConfig({ [key]: v }); }
+    });
+    return {
+      recolorables: [mut('background_color'), mut('surface_color'), mut('text_color'), mut('primary_action_color'), mut('secondary_action_color')],
+      borderables: [],
+      fontEditable: mut('font_family'),
+      fontSizeable: mut('font_size'),
+    };
+  },
+  mapToEditPanelValues: (config) => new Map([
+    ['restaurant_name', config.restaurant_name || defaultConfig.restaurant_name],
+    ['welcome_text', config.welcome_text || defaultConfig.welcome_text],
+  ]),
+});
+
+// Data SDK
+const dataHandler = {
+  onDataChanged(data) {
+    orders = data;
+    renderOrders();
+  }
+};
+
+(async () => {
+  const res = await window.dataSdk.init(dataHandler);
+  if (!res.isOk) console.error('Data SDK init failed');
+})();
+
+// Render menu
+function renderMenu() {
+  const grid = document.getElementById('menuGrid');
+  grid.innerHTML = '';
+  const items = currentCategory === 'all' ? MENU : MENU.filter(i => i.category === currentCategory);
+  items.forEach((item, idx) => {
+    const el = document.createElement('div');
+    el.className = `menu-card rounded-3xl p-4 flex flex-col items-center text-center cursor-pointer shadow-sm hover:shadow-lg`;
+    el.style.backgroundColor = item.color;
+    el.style.animationDelay = `${idx * 50}ms`;
+    el.innerHTML = `
+      <div class="text-5xl mb-2">${item.emoji}</div>
+      <h3 class="font-black text-gray-800 text-sm leading-tight mb-1">${item.name}</h3>
+      <p class="text-xs text-gray-500 mb-2 leading-snug">${item.desc}</p>
+      <p class="menu-price font-black text-lg text-coral mb-2">$${item.price}</p>
+      <button onclick="addToCart('${item.id}')" class="add-btn order-btn w-full py-2 rounded-xl font-bold text-white text-sm shadow-md" style="background: linear-gradient(135deg, #FFAB91, #F8BBD0);">
+        Agregar <span class="ml-1">+</span>
+      </button>
+    `;
+    grid.appendChild(el);
+  });
+}
+
+function filterCategory(cat) {
+  currentCategory = cat;
+  document.querySelectorAll('.cat-tab').forEach(t => {
+    t.classList.remove('tab-active');
+    t.classList.add('bg-white/60');
+  });
+  document.querySelector(`[data-cat="${cat}"]`).classList.add('tab-active');
+  document.querySelector(`[data-cat="${cat}"]`).classList.remove('bg-white/60');
+  renderMenu();
+}
+
+function addToCart(id) {
+  const item = MENU.find(i => i.id === id);
+  const existing = cart.find(c => c.id === id);
+  if (existing) { existing.qty++; }
+  else { cart.push({ ...item, qty: 1 }); }
+  updateCartUI();
+  showToast(`${item.emoji} ${item.name} agregado`);
+}
+
+function removeFromCart(id) {
+  cart = cart.filter(c => c.id !== id);
+  updateCartUI();
+}
+
+function changeQty(id, delta) {
+  const item = cart.find(c => c.id === id);
+  if (!item) return;
+  item.qty += delta;
+  if (item.qty <= 0) { removeFromCart(id); return; }
+  updateCartUI();
+}
+
+function updateCartUI() {
+  const badge = document.getElementById('cartBadge');
+  const total = cart.reduce((s, i) => s + i.qty, 0);
+  if (total > 0) { badge.textContent = total; badge.classList.remove('hidden'); }
+  else { badge.classList.add('hidden'); }
+
+  const itemsEl = document.getElementById('cartItems');
+  const emptyEl = document.getElementById('cartEmpty');
+  const footerEl = document.getElementById('cartFooter');
+
+  if (cart.length === 0) {
+    itemsEl.classList.add('hidden');
+    emptyEl.classList.remove('hidden');
+    footerEl.classList.add('hidden');
+    return;
+  }
+  itemsEl.classList.remove('hidden');
+  emptyEl.classList.add('hidden');
+  footerEl.classList.remove('hidden');
+
+  itemsEl.innerHTML = '';
+  cart.forEach(item => {
+    const div = document.createElement('div');
+    div.className = 'cart-item-enter flex items-center gap-3 bg-gray-50 rounded-2xl p-3';
+    div.innerHTML = `
+      <span class="text-3xl">${item.emoji}</span>
+      <div class="flex-1 min-w-0">
+        <p class="font-bold text-gray-800 text-sm truncate">${item.name}</p>
+        <p class="text-coral font-black text-sm">$${item.price * item.qty}</p>
+      </div>
+      <div class="flex items-center gap-1">
+        <button onclick="changeQty('${item.id}', -1)" class="w-7 h-7 rounded-full bg-white shadow flex items-center justify-center text-gray-500 font-bold hover:bg-gray-100 transition">−</button>
+        <span class="w-7 text-center font-black text-gray-700 text-sm">${item.qty}</span>
+        <button onclick="changeQty('${item.id}', 1)" class="w-7 h-7 rounded-full bg-white shadow flex items-center justify-center text-gray-500 font-bold hover:bg-gray-100 transition">+</button>
+      </div>
+      <button onclick="removeFromCart('${item.id}')" class="w-7 h-7 rounded-full flex items-center justify-center text-gray-300 hover:text-coral transition">
+        <i data-lucide="trash-2" class="w-4 h-4"></i>
+      </button>
+    `;
+    itemsEl.appendChild(div);
+  });
+  lucide.createIcons();
+
+  const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  document.getElementById('cartSubtotal').textContent = `$${subtotal}`;
+  document.getElementById('cartTotal').textContent = `$${subtotal}`;
+}
+
+function toggleCart() {
+  cartOpen = !cartOpen;
+  const overlay = document.getElementById('cartOverlay');
+  const panel = document.getElementById('cartPanel');
+  if (cartOpen) {
+    overlay.classList.remove('hidden');
+    requestAnimationFrame(() => { panel.style.transform = 'translateX(0)'; });
+  } else {
+    panel.style.transform = 'translateX(100%)';
+    setTimeout(() => overlay.classList.add('hidden'), 300);
+  }
+}
+
+function goToPayment() {
+  if (cart.length === 0) { showToast('⚠️ Carrito vacío', true); return; }
+  toggleCart();
+  const overlay = document.getElementById('paymentOverlay');
+  overlay.classList.remove('hidden');
+  overlay.style.display = 'flex';
+}
+
+function selectPaymentMethod(method) {
+  currentPaymentMethod = method;
+  const overlay = document.getElementById('paymentFormOverlay');
+  overlay.classList.remove('hidden');
+  overlay.style.display = 'flex';
+
+  const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  document.getElementById('totalPayment').textContent = `$${subtotal}`;
+
+  const cardForm = document.getElementById('cardFormContainer');
+  const walletForm = document.getElementById('walletFormContainer');
+  const cashForm = document.getElementById('cashFormContainer');
+  const title = document.getElementById('paymentFormTitle');
+
+  cardForm.classList.add('hidden');
+  walletForm.classList.add('hidden');
+  cashForm.classList.add('hidden');
+
+  if (method === 'card') {
+    title.textContent = 'Pagar con Tarjeta';
+    cardForm.classList.remove('hidden');
+    cardForm.innerHTML = `
+      <div>
+        <label class="text-sm font-bold text-gray-700 block mb-2">Número de Tarjeta</label>
+        <input type="text" id="cardNumber" placeholder="1234 5678 9012 3456" maxlength="19" class="w-full px-4 py-3 rounded-2xl border-2 border-gray-200 focus:border-coral focus:outline-none" onkeyup="formatCardNumber(this)">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="text-sm font-bold text-gray-700 block mb-2">Vencimiento</label>
+          <input type="text" id="cardExpiry" placeholder="MM/YY" maxlength="5" class="w-full px-4 py-3 rounded-2xl border-2 border-gray-200 focus:border-coral focus:outline-none" onkeyup="formatExpiry(this)">
+        </div>
+        <div>
+          <label class="text-sm font-bold text-gray-700 block mb-2">CVV</label>
+          <input type="text" id="cardCVV" placeholder="123" maxlength="3" class="w-full px-4 py-3 rounded-2xl border-2 border-gray-200 focus:border-coral focus:outline-none">
+        </div>
+      </div>
+      <div>
+        <label class="text-sm font-bold text-gray-700 block mb-2">Nombre del Titular</label>
+        <input type="text" id="cardName" placeholder="Juan Pérez" class="w-full px-4 py-3 rounded-2xl border-2 border-gray-200 focus:border-coral focus:outline-none">
+      </div>
+    `;
+  } else if (method === 'wallet') {
+    title.textContent = 'Billetera Digital';
+    walletForm.classList.remove('hidden');
+    walletForm.innerHTML = `
+      <div class="space-y-2">
+        <button class="w-full p-3 rounded-2xl border-2 border-blue-200 hover:bg-blue-50 transition font-semibold text-blue-700">
+          <span class="text-xl mr-2">🅿️</span>PayPal
+        </button>
+        <button class="w-full p-3 rounded-2xl border-2 border-blue-300 hover:bg-blue-50 transition font-semibold text-gray-700">
+          <span class="text-xl mr-2">🔵</span>Google Pay
+        </button>
+        <button class="w-full p-3 rounded-2xl border-2 border-gray-300 hover:bg-gray-50 transition font-semibold text-gray-700">
+          <span class="text-xl mr-2">🍎</span>Apple Pay
+        </button>
+      </div>
+    `;
+  }
+}
+
+function formatCardNumber(input) {
+  let value = input.value.replace(/\s/g, '');
+  let formatted = value.replace(/(\d{4})/g, '$1 ').trim();
+  input.value = formatted;
+}
+
+function formatExpiry(input) {
+  let value = input.value.replace(/\D/g, '');
+  if (value.length >= 2) { value = value.substring(0, 2) + '/' + value.substring(2, 4); }
+  input.value = value;
+}
+
+function closePaymentModal() {
+  document.getElementById('paymentOverlay').classList.add('hidden');
+  currentPaymentMethod = null;
+}
+
+function goToPaymentForm() {
+  closePaymentModal();
+  const overlay = document.getElementById('paymentFormOverlay');
+  overlay.classList.remove('hidden');
+  overlay.style.display = 'flex';
+}
+
+async function processPayment() {
+  if (cart.length === 0) return;
+  if (orders.length >= 999) {
+    showToast('⚠️ Límite de pedidos alcanzado', true);
+    return;
+  }
+
+  const btn = document.getElementById('submitPaymentBtn');
+  btn.disabled = true;
+  btn.textContent = 'Procesando...';
+  const loading = document.getElementById('loadingOverlay');
+  loading.classList.remove('hidden');
+  loading.style.display = 'flex';
+
+  const notes = document.getElementById('cartNotes').value;
+  const orderDate = new Date().toISOString();
+  let allOk = true;
+
+  for (const item of cart) {
+    const result = await window.dataSdk.create({
+      item_id: item.id,
+      item_name: item.name,
+      quantity: item.qty,
+      unit_price: item.price,
+      total_price: item.price * item.qty,
+      notes: notes,
+      order_date: orderDate,
+      status: 'pendiente',
+    });
+    if (!result.isOk) { allOk = false; break; }
+  }
+
+  btn.disabled = false;
+  btn.textContent = 'Confirmar Pago 🎉';
+  loading.classList.add('hidden');
+  loading.style.display = 'none';
+
+  if (allOk) {
+    cart = [];
+    document.getElementById('cartNotes').value = '';
+    updateCartUI();
+    
+    document.getElementById('paymentOverlay').classList.add('hidden');
+    document.getElementById('paymentFormOverlay').classList.add('hidden');
+    document.getElementById('paymentOverlay').style.display = 'none';
+    document.getElementById('paymentFormOverlay').style.display = 'none';
+    
+    currentPaymentMethod = null;
+    document.getElementById('cardFormContainer').innerHTML = '';
+    document.getElementById('walletFormContainer').innerHTML = '';
+    
+    showToast('🎉 ¡Pago realizado con éxito!');
+    setTimeout(() => showToast(`✅ Tu pedido llega en 30 minutos`), 1000);
+  } else {
+    showToast('❌ Error al procesar el pago', true);
+  }
+}
+
+function renderOrders() {
+  const list = document.getElementById('ordersList');
+  const empty = document.getElementById('emptyOrders');
+  const count = document.getElementById('orderCount');
+  count.textContent = `${orders.length} items`;
+
+  if (orders.length === 0) {
+    list.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+
+  const groups = {};
+  orders.forEach(o => {
+    const key = o.order_date || 'sin-fecha';
+    if (!groups[key]) groups[key] = [];
+    groups[key].push(o);
+  });
+
+  list.innerHTML = '';
+  const sortedKeys = Object.keys(groups).sort().reverse();
+  sortedKeys.forEach(key => {
+    const items = groups[key];
+    const date = key !== 'sin-fecha' ? new Date(key) : null;
+    const dateStr = date ? date.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Sin fecha';
+    const total = items.reduce((s, i) => s + (i.total_price || 0), 0);
+    const status = items[0]?.status || 'pendiente';
+    const statusColors = { pendiente: 'bg-lemon text-yellow-700', preparando: 'bg-sky/40 text-blue-700', listo: 'bg-mint text-green-700' };
+
+    const div = document.createElement('div');
+    div.className = 'bg-white/80 backdrop-blur-sm rounded-2xl p-4 shadow-sm';
+    div.innerHTML = `
+      <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center gap-2">
+          <span class="text-lg">📋</span>
+          <span class="font-bold text-gray-700 text-sm">${dateStr}</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="px-3 py-1 rounded-full text-xs font-bold ${statusColors[status] || statusColors.pendiente}">${status}</span>
+          <button onclick="showConfirm('¿Eliminar este pedido?', () => deleteOrderGroup('${key}'))" class="w-7 h-7 rounded-full flex items-center justify-center text-gray-300 hover:text-coral transition">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+      <div class="space-y-1">
+        ${items.map(i => {
+          const menuItem = MENU.find(m => m.id === i.item_id);
+          return `<div class="flex justify-between text-sm"><span class="text-gray-500">${menuItem?.emoji || '🍔'} ${i.item_name} x${i.quantity}</span><span class="font-bold text-gray-700">$${i.total_price}</span></div>`;
+        }).join('')}
+      </div>
+      <div class="mt-2 pt-2 border-t border-gray-100 flex justify-between">
+        <span class="font-black text-gray-800">Total</span>
+        <span class="font-black text-coral">$${total}</span>
+      </div>
+      ${items[0]?.notes ? `<p class="mt-1 text-xs text-gray-400 italic">📝 ${items[0].notes}</p>` : ''}
+    `;
+    list.appendChild(div);
+  });
+  lucide.createIcons();
+}
+
+async function deleteOrderGroup(dateKey) {
+  const items = orders.filter(o => (o.order_date || 'sin-fecha') === dateKey);
+  const loading = document.getElementById('loadingOverlay');
+  loading.classList.remove('hidden');
+  loading.style.display = 'flex';
+  for (const item of items) {
+    await window.dataSdk.delete(item);
+  }
+  loading.classList.add('hidden');
+  loading.style.display = 'none';
+  showToast('🗑️ Pedido eliminado');
+}
+
+function showToast(msg, isError = false) {
+  const toast = document.getElementById('toast');
+  toast.innerHTML = `<div class="toast-show px-5 py-3 rounded-2xl shadow-lg font-bold text-sm ${isError ? 'bg-coral text-white' : 'bg-white text-gray-700'}">${msg}</div>`;
+  toast.classList.remove('hidden');
+  setTimeout(() => toast.classList.add('hidden'), 2500);
+}
+
+function showConfirm(msg, callback) {
+  confirmCallback = callback;
+  document.getElementById('confirmMsg').textContent = msg;
+  const dialog = document.getElementById('confirmDialog');
+  dialog.classList.remove('hidden');
+  dialog.style.display = 'flex';
+}
+function cancelConfirm() {
+  confirmCallback = null;
+  const dialog = document.getElementById('confirmDialog');
+  dialog.classList.add('hidden');
+  dialog.style.display = 'none';
+}
+function executeConfirm() {
+  if (confirmCallback) confirmCallback();
+  cancelConfirm();
+}
+
+// Init
+renderMenu();
+updateCartUI();
+lucide.createIcons();
+</script>
+ </body>
+</html>
